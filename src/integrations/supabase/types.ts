@@ -21,6 +21,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           booking_link_key?: string | null
           google_calendar_id?: string | null
@@ -42,6 +43,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -73,6 +75,7 @@ export type Database = {
           slot_id: string | null
           start_time: string
         }
+        ComputedFields: never
         Insert: {
           booking_request_id: string
           client_id: string
@@ -141,6 +144,7 @@ export type Database = {
           start_date: string
           start_time: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day_of_week?: number | null
@@ -175,6 +179,7 @@ export type Database = {
           notes: string | null
           start_time: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           end_time: string
@@ -203,6 +208,7 @@ export type Database = {
           link_key: string | null
           success: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -229,12 +235,13 @@ export type Database = {
           client_id: string
           created_at: string
           decline_reason: string | null
-          form_responses: Json
+          form_responses: NonNullable<Json>
           id: string
           images: string[] | null
           status: Database["public"]["Enums"]["request_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           admin_notes?: string | null
           approval_token?: string | null
@@ -244,7 +251,7 @@ export type Database = {
           client_id: string
           created_at?: string
           decline_reason?: string | null
-          form_responses?: Json
+          form_responses?: NonNullable<Json>
           id?: string
           images?: string[] | null
           status?: Database["public"]["Enums"]["request_status"]
@@ -259,7 +266,7 @@ export type Database = {
           client_id?: string
           created_at?: string
           decline_reason?: string | null
-          form_responses?: Json
+          form_responses?: NonNullable<Json>
           id?: string
           images?: string[] | null
           status?: Database["public"]["Enums"]["request_status"]
@@ -285,6 +292,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -317,6 +325,7 @@ export type Database = {
           subject: string | null
           template_key: string | null
         }
+        ComputedFields: never
         Insert: {
           booking_request_id?: string | null
           created_at?: string
@@ -352,6 +361,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -384,6 +394,7 @@ export type Database = {
           transactional_email_ttl_minutes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_email_ttl_minutes?: number
           batch_size?: number
@@ -413,6 +424,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body_html: string
           id?: string
@@ -439,6 +451,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -458,24 +471,25 @@ export type Database = {
       form_config: {
         Row: {
           aftercare_content: string | null
-          contact_fields: Json
-          fields: Json
+          contact_fields: NonNullable<Json>
+          fields: NonNullable<Json>
           id: string
           info_content: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           aftercare_content?: string | null
-          contact_fields?: Json
-          fields?: Json
+          contact_fields?: NonNullable<Json>
+          fields?: NonNullable<Json>
           id?: string
           info_content?: string | null
           updated_at?: string
         }
         Update: {
           aftercare_content?: string | null
-          contact_fields?: Json
-          fields?: Json
+          contact_fields?: NonNullable<Json>
+          fields?: NonNullable<Json>
           id?: string
           info_content?: string | null
           updated_at?: string
@@ -491,6 +505,7 @@ export type Database = {
           last_attempt_at: string | null
           last_error: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -520,6 +535,7 @@ export type Database = {
           tagline: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           email?: string
@@ -550,6 +566,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -575,6 +592,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           category?: string
           id?: string
@@ -598,13 +616,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      archive_past_bookings: { Args: never; Returns: undefined }
+      archive_past_bookings: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
       }
-      dispatch_appointment_reminders: { Args: never; Returns: undefined }
-      email_queue_dispatch: { Args: never; Returns: undefined }
+      dispatch_appointment_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      email_queue_dispatch: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       enqueue_email: {
         Args: { payload: Json; queue_name: string }
         Returns: number
@@ -629,7 +656,10 @@ export type Database = {
           read_ct: number
         }[]
       }
-      retry_pending_google_calendar_sync: { Args: never; Returns: undefined }
+      retry_pending_google_calendar_sync: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       upsert_client_for_booking: {
         Args: { _email: string; _name: string; _phone: string }
         Returns: string
