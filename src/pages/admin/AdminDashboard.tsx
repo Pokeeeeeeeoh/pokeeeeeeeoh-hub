@@ -1,5 +1,5 @@
 import { ClientRequestHistory } from "@/components/admin/ClientRequestHistory";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -164,14 +164,28 @@ const AdminDashboard = () => {
     setLoading(false);
   };
 
+  const approvingRef = useRef<Set<string>>(new Set());
   const handleApprove = async (request: BookingRequest) => {
+    if (approvingRef.current.has(request.id)) return;
+    approvingRef.current.add(request.id);
     setActionLoading(true);
     try {
       const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-      await supabase
+      // Only the click that actually flips the status sends the email,
+      // so double-clicks can't send duplicate approval emails.
+      const { data: flipped, error: updErr } = await supabase
         .from("booking_requests")
         .update({ status: "approved", approval_token_expires_at: expiresAt })
-        .eq("id", request.id);
+        .eq("id", request.id)
+        .neq("status", "approved")
+        .select("id");
+      if (updErr) throw updErr;
+      if (!flipped || flipped.length === 0) {
+        toast.info("Already approved — no extra email sent");
+        fetchRequests();
+        setSelectedRequest(null);
+        return;
+      }
 
       const bookingUrl = `${PUBLIC_SITE_ORIGIN}/select-slot?token=${request.approval_token}`;
       const { error: emailError } = await supabase.functions.invoke("send-approval-email", {
@@ -195,6 +209,7 @@ const AdminDashboard = () => {
     } catch (err) {
       toast.error("Failed to approve request");
     } finally {
+      approvingRef.current.delete(request.id);
       setActionLoading(false);
     }
   };
@@ -578,6 +593,7 @@ const AdminDashboard = () => {
                         <Button
                           size="sm"
                           onClick={() => handleApprove(request)}
+                          disabled={actionLoading}
                         >
                           <Check className="h-4 w-4 mr-1" />
                           Approve
