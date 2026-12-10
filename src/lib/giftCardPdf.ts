@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
-import templateAsset from "@/assets/giftcard-template.jpg.asset.json";
+import "svg2pdf.js";
+import templateAsset from "@/assets/giftcard-artwork-sharp.svg.asset.json";
 
 const IMG_W = 1179;
 const IMG_H = 1187;
@@ -12,13 +13,9 @@ export const GIFT_CARD_ADDRESS = { name: "Crooked Moon", street: "Kyrkogatan 3c"
 let cachedTemplate: string | null = null;
 async function loadTemplate(): Promise<string> {
   if (cachedTemplate) return cachedTemplate;
-  const blob = await (await fetch(templateAsset.url)).blob();
-  cachedTemplate = await new Promise<string>((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(r.result as string);
-    r.onerror = rej;
-    r.readAsDataURL(blob);
-  });
+  const response = await fetch(templateAsset.url);
+  if (!response.ok) throw new Error("Couldn't load gift card artwork");
+  cachedTemplate = await response.text();
   return cachedTemplate;
 }
 
@@ -30,7 +27,9 @@ export function formatCardDate(isoDate: string): string {
 
 export async function generateGiftCardPdf(card: { number: number; value: number; issue_date: string }): Promise<Blob> {
   const doc = new jsPDF({ unit: "mm", format: [PAGE_W, PAGE_H] });
-  doc.addImage(await loadTemplate(), "JPEG", 0, 0, PAGE_W, PAGE_H);
+  // Trace the supplied artwork, not a replacement font/logo: crisp at any zoom.
+  const artwork = new DOMParser().parseFromString(await loadTemplate(), "image/svg+xml").documentElement;
+  await doc.svg(artwork, { x: 0, y: 0, width: PAGE_W, height: PAGE_H });
   doc.setTextColor(0, 0, 0);
 
   // Replace only the typed area; keep the logo, outlined title and frame intact.
