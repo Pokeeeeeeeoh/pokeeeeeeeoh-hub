@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2, Link2, RefreshCw } from "lucide-react";
+import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { generateGiftCardPdf, formatCardDate } from "@/lib/giftCardPdf";
 import { giftCardLinkUrl } from "@/lib/giftCardLink";
 
@@ -47,6 +47,8 @@ const AdminGiftCards = () => {
   const [previewCard, setPreviewCard] = useState<GiftCard | null>(null);
   const [preview, setPreview] = useState<{ blob: Blob; image: string } | null>(null);
   const [previewError, setPreviewError] = useState(false);
+  const [deleteCard, setDeleteCard] = useState<GiftCard | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -81,10 +83,28 @@ const AdminGiftCards = () => {
   ), [cards, filter, today]);
   const outstanding = cards.filter((c) => c.status === "active" && !isExpired(c)).reduce((s, c) => s + c.value, 0);
 
-  const openNew = () => {
-    const next = (cards.reduce((m, c) => Math.max(m, c.number), 0) || 0) + 1;
+  const openNew = async () => {
+    const { data: next, error } = await supabase.rpc("get_next_gift_card_number");
+    if (error) return toast.error("Couldn't get the next gift card number");
     const d = todayIso();
     setForm({ number: next, issue_date: d, expires_at: plusYear(d), value: "1800", recipient_name: "", recipient_email: "", status: "active", notes: "" });
+  };
+  const removeCard = async () => {
+    if (!deleteCard || deleting) return;
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase.from("gift_cards").delete().eq("id", deleteCard.id).select("id").single();
+      if (error || !data) throw error || new Error("Not deleted");
+      if (deleteCard.pdf_path) {
+        const { error: storageError } = await supabase.storage.from("gift-cards").remove([deleteCard.pdf_path]);
+        if (storageError) toast.error("Card deleted, but its private stored PDF couldn't be removed");
+      }
+      if (previewCard?.id === deleteCard.id) setPreviewCard(null);
+      toast.success(`Gift card ${deleteCard.number} deleted. Its number won't be reused.`);
+      setDeleteCard(null);
+      await load();
+    } catch { toast.error("Couldn't delete gift card"); }
+    finally { setDeleting(false); }
   };
   const openEdit = (c: GiftCard) => setForm({
     id: c.id, number: c.number, issue_date: c.issue_date, expires_at: c.expires_at ?? "", value: String(c.value),
@@ -131,14 +151,14 @@ const AdminGiftCards = () => {
     if (!value || value <= 0) return toast.error("Enter a value");
     setBusy(true);
     const row = {
-      number: form.number, issue_date: form.issue_date, expires_at: form.expires_at || null, value,
+      issue_date: form.issue_date, expires_at: form.expires_at || null, value,
       recipient_name: form.recipient_name.trim() || null, recipient_email: form.recipient_email.trim() || null,
       status: form.status, notes: form.notes.trim() || null,
     };
     try {
       const res = form.id
         ? await supabase.from("gift_cards").update(row).eq("id", form.id).select().single()
-        : await supabase.from("gift_cards").insert(row).select().single();
+        : await supabase.from("gift_cards").insert({ ...row, number: form.number }).select().single();
       if (res.error) throw res.error;
       const saved = res.data as GiftCard;
       if (!form.id) {
@@ -234,10 +254,11 @@ const AdminGiftCards = () => {
               </div>
             </button>
             {c.notes && <p className="px-5 pb-3 text-xs text-muted-foreground break-words">{c.notes}</p>}
-            <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
               <span className="text-xs text-muted-foreground">{c.emailed_at ? "Emailed" : "Not emailed"}</span>
               <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => openEdit(c)} aria-label={`Edit gift card #${c.number}`}><Pencil className="h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" onClick={() => setDeleteCard(c)} aria-label={`Delete gift card #${c.number}`}><Trash2 className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => copyLink(c)} aria-label={`Copy link for gift card #${c.number}`}><Link2 className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => downloadCard(c)} aria-label="Download PDF"><Download className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => { setEmailCard(c); setEmailTo(c.recipient_email ?? ""); setEmailName(c.recipient_name ?? ""); }}>
@@ -274,7 +295,7 @@ const AdminGiftCards = () => {
         <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{form?.id ? `Edit gift card #${form.number}` : `New gift card #${form?.number}`}</DialogTitle>
-            {!form?.id && <DialogDescription>It appears in the list, where you can open, download or email it.</DialogDescription>}
+            {!form?.id && <DialogDescription>The next number is assigned when you create it. Deleted numbers are never reused.</DialogDescription>}
           </DialogHeader>
           {form && (
             <div className="grid gap-3">
@@ -297,6 +318,19 @@ const AdminGiftCards = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
             <Button onClick={save} disabled={busy}>{form?.id ? "Save" : "Create gift card"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteCard} onOpenChange={(o) => !o && !deleting && setDeleteCard(null)}>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Delete gift card #{deleteCard?.number}?</DialogTitle>
+            <DialogDescription>This permanently deletes the card and stops its website link from working. No email is sent. Its number will never be used again. Copies already downloaded cannot be removed.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={deleting} onClick={() => setDeleteCard(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={deleting} onClick={removeCard}>{deleting ? "Deleting…" : "Delete gift card"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

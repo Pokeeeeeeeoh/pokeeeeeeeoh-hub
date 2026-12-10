@@ -7,4 +7,5 @@
 - [x] Add JPEG gift card saving with phone photo-save guidance; verify JPEG downloads and mobile sharing handoff.
 - [x] Increase gift card image resolution, simplify PDF/JPEG buttons and add the exact no-printing redemption note.
 - [x] Sharpen the original logo, outlined heading and frame with scalable artwork; check enlarged details and PDF/JPEG downloads.
+- [x] Allow administrator gift card deletion and permanently prevent card-number reuse; verify concurrent creation, deleted links and immutable numbers.
 - [ ] Publish the updated site to make the gift card page available on the live website (awaiting publishing).

@@ -700,6 +700,10 @@ export type Database = {
           card_value: number
         }[]
       }
+      get_next_gift_card_number: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_valid_booking_link_key: { Args: { _key: string }; Returns: boolean }
       move_to_dlq: {
