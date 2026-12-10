@@ -142,8 +142,6 @@ const AdminGiftCards = () => {
       if (res.error) throw res.error;
       const saved = res.data as GiftCard;
       if (!form.id) {
-        const { blob } = await makePdf(saved);
-        download(blob, saved.number);
         toast.success(`Gift card ${saved.number} created`);
         if (saved.recipient_email) { setEmailCard(saved); setEmailTo(saved.recipient_email); setEmailName(saved.recipient_name ?? ""); }
       } else {
@@ -276,7 +274,7 @@ const AdminGiftCards = () => {
         <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{form?.id ? `Edit gift card #${form.number}` : `New gift card #${form?.number}`}</DialogTitle>
-            {!form?.id && <DialogDescription>The PDF downloads when you create it.</DialogDescription>}
+            {!form?.id && <DialogDescription>It appears in the list, where you can open, download or email it.</DialogDescription>}
           </DialogHeader>
           {form && (
             <div className="grid gap-3">
