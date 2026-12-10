@@ -38,4 +38,15 @@ describe("prepared file delivery", () => {
     await downloadFile(new Blob(["%PDF"]), "gift-card-47.pdf");
     expect(click).not.toHaveBeenCalled();
   });
+
+  it("shares the JPEG as an image file for saving to Photos", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { canShare: () => true, share });
+    await downloadFile(new Blob(["jpeg"], { type: "image/jpeg" }), "gift-card-47.jpg");
+    const file = share.mock.calls[0][0].files[0];
+    expect(file.name).toBe("gift-card-47.jpg");
+    expect(file.type).toBe("image/jpeg");
+    expect(file.size).toBe(4);
+  });
 });

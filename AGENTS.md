@@ -4,3 +4,4 @@
 - Render gift card previews from the generated PDF using `src/lib/giftCardPreview.ts` and the installed PDF.js worker, so mobile previews and downloaded files match.
 - Public gift card pages read card data only through the security-definer lookup `get_gift_card_by_token`; rebuild the PDF client-side so the gift card storage bucket stays administrator-only.
 - Prepare recipient PDFs independently of preview rendering; deliver prepared files from the click using `src/lib/downloadFile.ts` so mobile saving keeps user activation.
+- Render recipient JPEG exports from the generated PDF using the preview renderer, so saved images preserve the same artwork and text.

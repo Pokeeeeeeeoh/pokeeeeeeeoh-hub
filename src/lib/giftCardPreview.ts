@@ -4,7 +4,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** Render the actual PDF, rather than a separately styled approximation. */
-export async function renderGiftCardPreview(blob: Blob): Promise<string> {
+export async function renderGiftCardPreview(blob: Blob, format: "image/png" | "image/jpeg" = "image/png"): Promise<string> {
   const task = pdfjs.getDocument({ data: await blob.arrayBuffer() });
   const pdf = await task.promise;
   try {
@@ -14,7 +14,7 @@ export async function renderGiftCardPreview(blob: Blob): Promise<string> {
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
     await page.render({ canvas, viewport }).promise;
-    return canvas.toDataURL("image/png");
+    return canvas.toDataURL(format, 0.95);
   } finally {
     await task.destroy();
   }

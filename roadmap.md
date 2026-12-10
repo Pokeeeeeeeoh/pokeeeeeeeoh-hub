@@ -4,4 +4,5 @@
 - [x] Update gift card email booking wording and verify administrator-only access.
 - [x] Deliver gift cards through a private link on pokeeeeeeeoh.com instead of storage links.
 - [x] Verify recipient links, reloads and PDF saving on phone and desktop.
+- [x] Add JPEG gift card saving with phone photo-save guidance; verify JPEG downloads and mobile sharing handoff.
 - [ ] Publish the updated site to make the gift card page available on the live website (awaiting publishing).

@@ -24,6 +24,8 @@ const GiftCardView = () => {
   const [state, setState] = useState<State>("loading");
   const [card, setCard] = useState<GiftCardData | null>(null);
   const [pdf, setPdf] = useState<Blob | null>(null);
+  const [jpeg, setJpeg] = useState<Blob | null>(null);
+  const [jpegSaveFailed, setJpegSaveFailed] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
@@ -46,6 +48,8 @@ const GiftCardView = () => {
     setState("loading");
     setPreview(null);
     setPdf(null);
+    setJpeg(null);
+    setJpegSaveFailed(false);
     setPdfFailed(false);
     setDownloadFailed(false);
     setPreviewFailed(false);
@@ -84,8 +88,12 @@ const GiftCardView = () => {
           setPdf(blob);
           try {
             const { renderGiftCardPreview } = await import("@/lib/giftCardPreview");
-            const image = await renderGiftCardPreview(blob);
-            if (active) setPreview(image);
+            const image = await renderGiftCardPreview(blob, "image/jpeg");
+            const imageBlob = await (await fetch(image)).blob();
+            if (active) {
+              setPreview(image);
+              setJpeg(imageBlob);
+            }
           } catch {
             if (active) setPreviewFailed(true);
           }
@@ -108,6 +116,12 @@ const GiftCardView = () => {
     if (!pdf || !card) return;
     setDownloadFailed(false);
     void downloadFile(pdf, `gift-card-${card.number}.pdf`).catch(() => setDownloadFailed(true));
+  };
+
+  const saveJpeg = () => {
+    if (!jpeg || !card) return;
+    setJpegSaveFailed(false);
+    void downloadFile(jpeg, `gift-card-${card.number}.jpg`).catch(() => setJpegSaveFailed(true));
   };
 
   const expired = !!card?.expires_at && card.expires_at < todayIso();
@@ -167,6 +181,16 @@ const GiftCardView = () => {
                 <p className="text-center text-xs text-muted-foreground">
                   Save your gift card to keep it handy. On iPhone or iPad, choose “Save to Files” if the share menu opens.
                 </p>
+                <Button variant="outline" className="w-full min-h-12 text-base" onClick={saveJpeg} disabled={!jpeg}>
+                  <Download className="h-5 w-5 mr-2" />
+                  {jpeg ? "Save JPEG to Photos" : previewFailed || pdfFailed ? "JPEG unavailable" : "Preparing JPEG…"}
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">
+                  On iPhone or iPad, choose “Save Image” in the share menu. You can also press and hold the image below to save it to Photos. On a computer, the JPEG downloads.
+                </p>
+                {jpegSaveFailed && (
+                  <p role="alert" className="text-center text-sm">Couldn't save the JPEG. Try again, or press and hold the gift card image below.</p>
+                )}
                 {(pdfFailed || downloadFailed) && (
                   <div role="alert" className="space-y-2 text-center text-sm">
                     <p>We couldn't {pdfFailed ? "prepare" : "save"} the PDF. Please try again.</p>
