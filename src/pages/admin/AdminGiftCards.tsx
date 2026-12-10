@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2 } from "lucide-react";
+import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2, Link2, RefreshCw } from "lucide-react";
 import { generateGiftCardPdf, formatCardDate } from "@/lib/giftCardPdf";
+import { giftCardLinkUrl } from "@/lib/giftCardLink";
 
 interface GiftCard {
   id: string;
@@ -22,6 +23,7 @@ interface GiftCard {
   status: string;
   notes: string | null;
   pdf_path: string | null;
+  access_token: string;
   emailed_at: string | null;
 }
 
@@ -106,6 +108,23 @@ const AdminGiftCards = () => {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
+  const copyLink = async (c: GiftCard) => {
+    if (!c.access_token) return toast.error("This card has no link yet");
+    try {
+      await navigator.clipboard.writeText(giftCardLinkUrl(c.access_token));
+      toast.success(`Link for gift card ${c.number} copied`);
+    } catch { toast.error("Couldn't copy the link"); }
+  };
+
+  const newLink = async (c: GiftCard) => {
+    const token = crypto.randomUUID().replace(/-/g, "");
+    const { error } = await supabase.from("gift_cards").update({ access_token: token }).eq("id", c.id);
+    if (error) return toast.error("Couldn't make a new link");
+    toast.success(`New link for gift card ${c.number}. The old one no longer works.`);
+    if (previewCard?.id === c.id) setPreviewCard({ ...c, access_token: token });
+    load();
+  };
+
   const save = async () => {
     if (!form) return;
     const value = parseInt(form.value, 10);
@@ -148,16 +167,16 @@ const AdminGiftCards = () => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return toast.error("Enter a valid email");
     setBusy(true);
     try {
-      const { path } = await makePdf(emailCard);
-      const { data: signed, error: sErr } = await supabase.storage.from("gift-cards").createSignedUrl(path, 60 * 60 * 24 * 400);
-      if (sErr || !signed) throw sErr;
+      if (!emailCard.access_token) throw new Error("no link");
+      const link = giftCardLinkUrl(emailCard.access_token);
       const name = emailName.trim();
       const expiry = emailCard.expires_at ? formatCardDate(emailCard.expires_at) : null;
       const html = `<div style="font-family:Arial,sans-serif;color:#111;max-width:520px">
 <p>${name ? `Hi ${escape(name)},` : "Hi,"}</p>
 <p>Here is your pokeeeeeeeoh gift card.</p>
 <p style="font-size:18px"><strong>Value: ${emailCard.value} SEK</strong><br/>Gift card nr. ${emailCard.number}${expiry ? `<br/>Valid until ${expiry}` : ""}</p>
-<p><a href="${signed.signedUrl}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;text-decoration:none">Download your gift card (PDF)</a></p>
+<p><a href="${link}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;text-decoration:none">Open your gift card</a></p>
+<p>You can download it as a PDF from that page.</p>
 <p>You can make your booking through <a href="https://www.pokeeeeeeeoh.com">https://www.pokeeeeeeeoh.com</a></p>
 <p>Crooked Moon, Kyrkogatan 3c, Malmö.<br/>The gift card is valid for one year and non-refundable.</p>
 </div>`;
@@ -221,6 +240,7 @@ const AdminGiftCards = () => {
               <span className="text-xs text-muted-foreground">{c.emailed_at ? "Emailed" : "Not emailed"}</span>
               <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => openEdit(c)} aria-label={`Edit gift card #${c.number}`}><Pencil className="h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" onClick={() => copyLink(c)} aria-label={`Copy link for gift card #${c.number}`}><Link2 className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => downloadCard(c)} aria-label="Download PDF"><Download className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => { setEmailCard(c); setEmailTo(c.recipient_email ?? ""); setEmailName(c.recipient_name ?? ""); }}>
                 <Send className="h-4 w-4 mr-1" />Email
@@ -245,6 +265,8 @@ const AdminGiftCards = () => {
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" disabled={!preview} onClick={() => preview && previewCard && download(preview.blob, previewCard.number)}><Download className="h-4 w-4 mr-2" />Download PDF</Button>
+            <Button variant="outline" disabled={!previewCard?.access_token} onClick={() => previewCard && copyLink(previewCard)}><Link2 className="h-4 w-4 mr-2" />Copy link</Button>
+            <Button variant="outline" disabled={!previewCard?.access_token} onClick={() => previewCard && newLink(previewCard)}><RefreshCw className="h-4 w-4 mr-2" />New link</Button>
             <Button disabled={!preview} onClick={() => { if (!previewCard) return; setEmailCard(previewCard); setEmailTo(previewCard.recipient_email ?? ""); setEmailName(previewCard.recipient_name ?? ""); setPreviewCard(null); }}><Send className="h-4 w-4 mr-2" />Email gift card</Button>
           </DialogFooter>
         </DialogContent>
@@ -285,7 +307,7 @@ const AdminGiftCards = () => {
         <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>Email gift card #{emailCard?.number}</DialogTitle>
-            <DialogDescription>The recipient gets an email with a link to download the gift card PDF.</DialogDescription>
+            <DialogDescription>The recipient gets an email with a private link to their gift card on your website.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div><Label>Recipient name</Label><Input value={emailName} onChange={(e) => setEmailName(e.target.value)} /></div>

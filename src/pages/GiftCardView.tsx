@@ -1,0 +1,186 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { Download } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { generateGiftCardPdf, formatCardDate, GIFT_CARD_ADDRESS } from "@/lib/giftCardPdf";
+
+type GiftCardData = {
+  number: number;
+  value: number;
+  issue_date: string;
+  expires_at: string | null;
+  recipient_name: string | null;
+  status: string;
+};
+
+type State = "loading" | "missing" | "ready" | "error";
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+const GiftCardView = () => {
+  const { token = "" } = useParams<{ token: string }>();
+  const [state, setState] = useState<State>("loading");
+  const [card, setCard] = useState<GiftCardData | null>(null);
+  const [preview, setPreview] = useState<{ blob: Blob; image: string } | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+
+  useEffect(() => {
+    document.title = "Gift card · pokeeeeeeeoh";
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "robots";
+      document.head.appendChild(meta);
+    }
+    meta.content = "noindex, nofollow";
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setState("loading");
+    setPreview(null);
+    setPreviewFailed(false);
+
+    (async () => {
+      if (!token) {
+        setState("missing");
+        return;
+      }
+      try {
+        const { data, error } = await supabase.rpc("get_gift_card_by_token", { p_token: token });
+        if (error) {
+          if (active) setState("error");
+          return;
+        }
+        const row = (data as any[] | null)?.[0];
+        if (!row) {
+          if (active) setState("missing");
+          return;
+        }
+        const found: GiftCardData = {
+          number: row.card_number,
+          value: row.card_value,
+          issue_date: row.card_issue_date,
+          expires_at: row.card_expires_at ?? null,
+          recipient_name: row.card_recipient_name ?? null,
+          status: row.card_status,
+        };
+        if (!active) return;
+        setCard(found);
+        setState("ready");
+
+        const blob = await generateGiftCardPdf(found);
+        const { renderGiftCardPreview } = await import("@/lib/giftCardPreview");
+        const image = await renderGiftCardPreview(blob);
+        if (active) setPreview({ blob, image });
+      } catch {
+        if (active) {
+          setPreviewFailed(true);
+          setState("error");
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const download = () => {
+    if (!preview || !card) return;
+    const url = URL.createObjectURL(preview.blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gift-card-${card.number}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const expired = !!card?.expires_at && card.expires_at < todayIso();
+  const note = card?.status === "used" ? "This gift card has been used." : expired ? "This gift card has expired." : null;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border/50">
+        <div className="container mx-auto flex h-16 items-center px-4">
+          <Link to="/" className="font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+            pokeeeeeeeoh
+          </Link>
+        </div>
+      </header>
+
+      <main className="px-4 py-10 pb-20">
+        <div className="container mx-auto max-w-md space-y-8">
+          {state === "loading" && <p className="text-sm text-muted-foreground">Loading your gift card…</p>}
+
+          {(state === "missing" || state === "error") && (
+            <div className="space-y-4">
+              <h1 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Gift card</h1>
+              <p className="text-sm text-muted-foreground">
+                This gift card link isn't valid. Check the link in your email, or get in touch and we'll sort it out.
+              </p>
+              <Button variant="outline" asChild>
+                <Link to="/">Go to pokeeeeeeeoh</Link>
+              </Button>
+            </div>
+          )}
+
+          {state === "ready" && card && (
+            <>
+              <div className="space-y-3">
+                <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+                  Gift card / {String(card.number).padStart(3, "0")}
+                </p>
+                <div className="text-4xl font-medium tracking-tight">
+                  {card.value.toLocaleString("sv-SE")} <span className="text-base text-muted-foreground">SEK</span>
+                </div>
+                {card.recipient_name && <p className="text-sm">For {card.recipient_name}</p>}
+                <p className="text-xs text-muted-foreground">
+                  Issued {formatCardDate(card.issue_date)}
+                  {card.expires_at ? ` · expires ${formatCardDate(card.expires_at)}` : ""}
+                </p>
+                {note && <p className="text-xs text-destructive">{note}</p>}
+              </div>
+
+              <div className="rounded-lg border bg-muted/20 p-2 sm:p-3">
+                {preview ? (
+                  <img src={preview.image} alt={`Gift card number ${card.number}`} className="w-full h-auto" />
+                ) : previewFailed ? (
+                  <p className="p-8 text-center text-sm text-muted-foreground">
+                    The preview couldn't load, but your gift card is still valid.
+                  </p>
+                ) : (
+                  <p className="p-8 text-center text-sm text-muted-foreground">Preparing your gift card…</p>
+                )}
+              </div>
+
+              <Button className="w-full" onClick={download} disabled={!preview}>
+                <Download className="h-4 w-4 mr-2" />
+                Download PDF
+              </Button>
+
+              <div className="space-y-2 border-t pt-6 text-sm">
+                <p>
+                  You can make your booking through{" "}
+                  <a href="https://www.pokeeeeeeeoh.com" className="underline underline-offset-4 hover:no-underline">
+                    https://www.pokeeeeeeeoh.com
+                  </a>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {GIFT_CARD_ADDRESS.name}, {GIFT_CARD_ADDRESS.street}, {GIFT_CARD_ADDRESS.city}.
+                  <br />
+                  Valid for one year, non-refundable.
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default GiftCardView;

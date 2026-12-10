@@ -21,6 +21,7 @@ import Unsubscribe from "./pages/Unsubscribe";
 import Privacy from "./pages/Privacy";
 import About from "./pages/About";
 import Aftercare from "./pages/Aftercare";
+import GiftCardView from "./pages/GiftCardView";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +42,7 @@ const App = () => (
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/about" element={<About />} />
           <Route path="/aftercare" element={<Aftercare />} />
+          <Route path="/gift-card/:token" element={<GiftCardView />} />
           
           
           {/* Admin Routes */}

@@ -498,6 +498,7 @@ export type Database = {
       }
       gift_cards: {
         Row: {
+          access_token: string
           created_at: string
           emailed_at: string | null
           expires_at: string | null
@@ -514,6 +515,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          access_token?: string
           created_at?: string
           emailed_at?: string | null
           expires_at?: string | null
@@ -529,6 +531,7 @@ export type Database = {
           value: number
         }
         Update: {
+          access_token?: string
           created_at?: string
           emailed_at?: string | null
           expires_at?: string | null
@@ -686,6 +689,17 @@ export type Database = {
         Returns: number
       }
       get_booking_by_token: { Args: { _token: string }; Returns: Json }
+      get_gift_card_by_token: {
+        Args: { p_token: string }
+        Returns: {
+          card_expires_at: string
+          card_issue_date: string
+          card_number: number
+          card_recipient_name: string
+          card_status: string
+          card_value: number
+        }[]
+      }
       is_admin: { Args: { _user_id: string }; Returns: boolean }
       is_valid_booking_link_key: { Args: { _key: string }; Returns: boolean }
       move_to_dlq: {

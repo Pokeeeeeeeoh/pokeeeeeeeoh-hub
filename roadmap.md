@@ -2,4 +2,4 @@
 - [x] Auto-archive booked requests after appointment date passes
 - [x] Refine gift card typography while preserving artwork and verify clickable PDF previews.
 - [x] Update gift card email booking wording and verify administrator-only access.
-- [ ] Replace gift card storage links or add attachments — waiting for the user's delivery choice; app emails do not support attachments.
+- [x] Deliver gift cards through a private link on pokeeeeeeeoh.com instead of storage links.
