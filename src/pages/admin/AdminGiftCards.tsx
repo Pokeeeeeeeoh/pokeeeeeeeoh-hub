@@ -158,7 +158,8 @@ const AdminGiftCards = () => {
 <p>Here is your pokeeeeeeeoh gift card.</p>
 <p style="font-size:18px"><strong>Value: ${emailCard.value} SEK</strong><br/>Gift card nr. ${emailCard.number}${expiry ? `<br/>Valid until ${expiry}` : ""}</p>
 <p><a href="${signed.signedUrl}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;text-decoration:none">Download your gift card (PDF)</a></p>
-<p>Book your appointment at Crooked Moon, Kyrkogatan 3c, Malmö.<br/>The gift card is valid for one year and non-refundable.</p>
+<p>You can make your booking through <a href="https://www.pokeeeeeeeoh.com">https://www.pokeeeeeeeoh.com</a></p>
+<p>Crooked Moon, Kyrkogatan 3c, Malmö.<br/>The gift card is valid for one year and non-refundable.</p>
 </div>`;
       const { error } = await supabase.functions.invoke("send-template-email", {
         body: { templateKey: "gift_card", to, subjectOverride: `Your pokeeeeeeeoh gift card (${emailCard.value} SEK)`, htmlOverride: html },
