@@ -174,19 +174,18 @@ const GiftCardView = () => {
               </div>
 
               <div className="space-y-3">
-                <Button className="w-full min-h-12 text-base" onClick={download} disabled={!pdf}>
-                  <Download className="h-5 w-5 mr-2" />
-                  {pdf ? "Download gift card PDF" : pdfFailed ? "PDF unavailable" : "Preparing PDF…"}
-                </Button>
-                <p className="text-center text-xs text-muted-foreground">
-                  Save your gift card to keep it handy. On iPhone or iPad, choose “Save to Files” if the share menu opens.
-                </p>
-                <Button variant="outline" className="w-full min-h-12 text-base" onClick={saveJpeg} disabled={!jpeg}>
-                  <Download className="h-5 w-5 mr-2" />
-                  {jpeg ? "Save JPEG to Photos" : previewFailed || pdfFailed ? "JPEG unavailable" : "Preparing JPEG…"}
-                </Button>
-                <p className="text-center text-xs text-muted-foreground">
-                  On iPhone or iPad, choose “Save Image” in the share menu. You can also press and hold the image below to save it to Photos. On a computer, the JPEG downloads.
+                <div className="grid grid-cols-2 gap-3">
+                  <Button className="min-h-12 text-base" onClick={download} disabled={!pdf} aria-busy={!pdf && !pdfFailed}>
+                    <Download className="h-5 w-5 mr-2" />
+                    PDF
+                  </Button>
+                  <Button variant="outline" className="min-h-12 text-base" onClick={saveJpeg} disabled={!jpeg} aria-busy={!jpeg && !previewFailed && !pdfFailed}>
+                    <Download className="h-5 w-5 mr-2" />
+                    JPEG
+                  </Button>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  You don’t need to print this out for my sake. Just tell me the gift card number when redeeming it.
                 </p>
                 {jpegSaveFailed && (
                   <p role="alert" className="text-center text-sm">Couldn't save the JPEG. Try again, or press and hold the gift card image below.</p>

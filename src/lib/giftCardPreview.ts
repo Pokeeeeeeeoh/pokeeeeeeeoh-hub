@@ -9,12 +9,13 @@ export async function renderGiftCardPreview(blob: Blob, format: "image/png" | "i
   const pdf = await task.promise;
   try {
     const page = await pdf.getPage(1);
-    const viewport = page.getViewport({ scale: 2 });
+    // 432 dpi: retain sharp PDF text in high-resolution previews and JPEG exports.
+    const viewport = page.getViewport({ scale: 6 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
     await page.render({ canvas, viewport }).promise;
-    return canvas.toDataURL(format, 0.95);
+    return canvas.toDataURL(format, 1);
   } finally {
     await task.destroy();
   }

@@ -5,4 +5,5 @@
 - [x] Deliver gift cards through a private link on pokeeeeeeeoh.com instead of storage links.
 - [x] Verify recipient links, reloads and PDF saving on phone and desktop.
 - [x] Add JPEG gift card saving with phone photo-save guidance; verify JPEG downloads and mobile sharing handoff.
+- [x] Increase gift card image resolution, simplify PDF/JPEG buttons and add the exact no-printing redemption note.
 - [ ] Publish the updated site to make the gift card page available on the live website (awaiting publishing).
