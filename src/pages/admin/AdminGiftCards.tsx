@@ -242,7 +242,8 @@ const AdminGiftCards = () => {
     : <Badge variant="outline">Active</Badge>;
 
   return (
-    <div className="space-y-6">
+    <div className="p-4 lg:p-8">
+      <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Gift cards</h1>
@@ -396,6 +397,7 @@ const AdminGiftCards = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 };
