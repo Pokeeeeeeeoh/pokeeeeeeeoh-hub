@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2, Link2, RefreshCw, Trash2 } from "lucide-react";
 import { generateGiftCardPdf, formatCardDate } from "@/lib/giftCardPdf";
 import { giftCardLinkUrl } from "@/lib/giftCardLink";
+import { giftCardUsageFields } from "@/lib/giftCardUsage";
 
 interface GiftCard {
   id: string;
@@ -21,6 +22,7 @@ interface GiftCard {
   recipient_name: string | null;
   recipient_email: string | null;
   status: string;
+  used_on: string | null;
   notes: string | null;
   pdf_path: string | null;
   access_token: string;
@@ -34,7 +36,7 @@ const plusYear = (iso: string) => {
   return d.toISOString().slice(0, 10);
 };
 
-type Form = { id?: string; number: number; issue_date: string; expires_at: string; value: string; recipient_name: string; recipient_email: string; status: string; notes: string };
+type Form = { id?: string; number: number; issue_date: string; expires_at: string; value: string; recipient_name: string; recipient_email: string; status: string; used_on: string; notes: string };
 
 const AdminGiftCards = () => {
   const [cards, setCards] = useState<GiftCard[]>([]);
@@ -49,6 +51,28 @@ const AdminGiftCards = () => {
   const [previewError, setPreviewError] = useState(false);
   const [deleteCard, setDeleteCard] = useState<GiftCard | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [usageCard, setUsageCard] = useState<GiftCard | null>(null);
+  const [usedOn, setUsedOn] = useState("");
+  const [savingUsage, setSavingUsage] = useState(false);
+
+  const openUsage = (c: GiftCard) => {
+    setUsedOn(c.used_on || (c.status === "used" ? "" : todayIso()));
+    setUsageCard(c);
+  };
+
+  const saveUsage = async () => {
+    if (!usageCard || !usedOn || savingUsage) return;
+    setSavingUsage(true);
+    try {
+      const { data, error } = await supabase.from("gift_cards")
+        .update(giftCardUsageFields("used", usedOn)).eq("id", usageCard.id).select().single();
+      if (error || !data) throw error || new Error("Not saved");
+      setCards((current) => current.map((c) => c.id === data.id ? data as GiftCard : c));
+      toast.success(`Gift card ${usageCard.number} marked as used`);
+      setUsageCard(null);
+    } catch { toast.error("Couldn't record gift card use"); }
+    finally { setSavingUsage(false); }
+  };
 
   useEffect(() => {
     let active = true;
@@ -87,7 +111,7 @@ const AdminGiftCards = () => {
     const { data: next, error } = await supabase.rpc("get_next_gift_card_number");
     if (error) return toast.error("Couldn't get the next gift card number");
     const d = todayIso();
-    setForm({ number: next, issue_date: d, expires_at: plusYear(d), value: "1800", recipient_name: "", recipient_email: "", status: "active", notes: "" });
+    setForm({ number: next, issue_date: d, expires_at: plusYear(d), value: "1800", recipient_name: "", recipient_email: "", status: "active", used_on: "", notes: "" });
   };
   const removeCard = async () => {
     if (!deleteCard || deleting) return;
@@ -108,7 +132,7 @@ const AdminGiftCards = () => {
   };
   const openEdit = (c: GiftCard) => setForm({
     id: c.id, number: c.number, issue_date: c.issue_date, expires_at: c.expires_at ?? "", value: String(c.value),
-    recipient_name: c.recipient_name ?? "", recipient_email: c.recipient_email ?? "", status: c.status, notes: c.notes ?? "",
+    recipient_name: c.recipient_name ?? "", recipient_email: c.recipient_email ?? "", status: c.status, used_on: c.used_on ?? "", notes: c.notes ?? "",
   });
 
   const makePdf = async (card: Pick<GiftCard, "id" | "number" | "value" | "issue_date">) => {
@@ -153,7 +177,7 @@ const AdminGiftCards = () => {
     const row = {
       issue_date: form.issue_date, expires_at: form.expires_at || null, value,
       recipient_name: form.recipient_name.trim() || null, recipient_email: form.recipient_email.trim() || null,
-      status: form.status, notes: form.notes.trim() || null,
+      ...giftCardUsageFields(form.status, form.used_on), notes: form.notes.trim() || null,
     };
     try {
       const res = form.id
@@ -249,11 +273,17 @@ const AdminGiftCards = () => {
                 <div className="text-xs leading-relaxed text-muted-foreground">
                   <p>Issued {formatCardDate(c.issue_date)}</p>
                   <p>{c.expires_at ? `Expires ${formatCardDate(c.expires_at)}` : "No expiry set"}</p>
+                  {c.status === "used" && <p>{c.used_on ? `Used ${formatCardDate(c.used_on)}` : "Used date not recorded"}</p>}
                 </div>
                 <span className="flex items-center gap-1 text-xs">View PDF <ArrowUpRight className="h-3.5 w-3.5" /></span>
               </div>
             </button>
             {c.notes && <p className="px-5 pb-3 text-xs text-muted-foreground break-words">{c.notes}</p>}
+            <div className="px-4 pb-3">
+              <Button size="sm" variant="outline" className="w-full" onClick={() => openUsage(c)} aria-label={`${c.status === "used" ? "Edit used date for" : "Mark as used:"} gift card #${c.number}`}>
+                {c.status === "used" ? "Edit used date" : "Mark as used"}
+              </Button>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
               <span className="text-xs text-muted-foreground">{c.emailed_at ? "Emailed" : "Not emailed"}</span>
               <div className="flex gap-2">
@@ -302,7 +332,7 @@ const AdminGiftCards = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Value (SEK)</Label><Input inputMode="numeric" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value.replace(/\D/g, "") })} /></div>
                 <div><Label>Status</Label>
-                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v, used_on: v === "used" ? form.used_on || todayIso() : "" })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="used">Used</SelectItem></SelectContent>
                   </Select>
@@ -310,6 +340,7 @@ const AdminGiftCards = () => {
                 <div><Label>Issue date</Label><Input type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value, expires_at: form.id ? form.expires_at : (e.target.value ? plusYear(e.target.value) : "") })} /></div>
                 <div><Label>Expires</Label><Input type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} /></div>
               </div>
+              {form.status === "used" && <div><Label htmlFor="edit-used-on">Date used</Label><Input id="edit-used-on" type="date" value={form.used_on} onChange={(e) => setForm({ ...form, used_on: e.target.value })} /><p className="mt-1 text-xs text-muted-foreground">Leave blank if the date is unknown.</p></div>}
               <div><Label>Recipient name</Label><Input value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} /></div>
               <div><Label>Recipient email</Label><Input type="email" value={form.recipient_email} onChange={(e) => setForm({ ...form, recipient_email: e.target.value })} /></div>
               <div><Label>Notes</Label><Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
@@ -318,6 +349,20 @@ const AdminGiftCards = () => {
           <DialogFooter>
             <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
             <Button onClick={save} disabled={busy}>{form?.id ? "Save" : "Create gift card"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!usageCard} onOpenChange={(o) => !o && !savingUsage && setUsageCard(null)}>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Record use of gift card #{usageCard?.number}</DialogTitle>
+            <DialogDescription>Enter the date it was redeemed. This marks the card as used and removes its value from the active total. No email is sent.</DialogDescription>
+          </DialogHeader>
+          <div><Label htmlFor="used-on">Date used</Label><Input id="used-on" type="date" value={usedOn} onChange={(e) => setUsedOn(e.target.value)} disabled={savingUsage} /></div>
+          <DialogFooter>
+            <Button variant="outline" disabled={savingUsage} onClick={() => setUsageCard(null)}>Cancel</Button>
+            <Button disabled={savingUsage || !usedOn} onClick={saveUsage}>{savingUsage ? "Saving…" : "Save used date"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

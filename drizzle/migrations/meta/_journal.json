@@ -57,6 +57,13 @@
       "when": 1796938544616,
       "tag": "0007_permanent_gift_card_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796938969792,
+      "tag": "0008_gift_card_used_date",
+      "breakpoints": true
     }
   ]
 }

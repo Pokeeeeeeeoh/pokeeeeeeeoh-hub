@@ -8,4 +8,5 @@
 - [x] Increase gift card image resolution, simplify PDF/JPEG buttons and add the exact no-printing redemption note.
 - [x] Sharpen the original logo, outlined heading and frame with scalable artwork; check enlarged details and PDF/JPEG downloads.
 - [x] Allow administrator gift card deletion and permanently prevent card-number reuse; verify concurrent creation, deleted links and immutable numbers.
+- [x] Verify recording and editing gift card redemption dates, with administrator-only storage.
 - [ ] Publish the updated site to make the gift card page available on the live website (awaiting publishing).

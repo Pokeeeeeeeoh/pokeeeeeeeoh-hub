@@ -1,0 +1,1 @@
+ALTER TABLE public.gift_cards ADD COLUMN used_on date; COMMENT ON COLUMN public.gift_cards.used_on IS 'Date the administrator records the gift card as redeemed; NULL means no date has been recorded.';

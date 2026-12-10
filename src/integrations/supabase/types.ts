@@ -511,6 +511,7 @@ export type Database = {
           recipient_name: string | null
           status: string
           updated_at: string
+          used_on: string | null
           value: number
         }
         ComputedFields: never
@@ -528,6 +529,7 @@ export type Database = {
           recipient_name?: string | null
           status?: string
           updated_at?: string
+          used_on?: string | null
           value: number
         }
         Update: {
@@ -544,6 +546,7 @@ export type Database = {
           recipient_name?: string | null
           status?: string
           updated_at?: string
+          used_on?: string | null
           value?: number
         }
         Relationships: []
