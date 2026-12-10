@@ -33,25 +33,27 @@ export async function generateGiftCardPdf(card: { number: number; value: number;
   doc.addImage(await loadTemplate(), "JPEG", 0, 0, PAGE_W, PAGE_H);
   doc.setTextColor(0, 0, 0);
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(32);
-  doc.text(String(card.value), mm(515), mm(660));
-
-  doc.setFontSize(19);
-  doc.text(`${card.number} (${formatCardDate(card.issue_date)})`, mm(145), mm(1112));
-
-  // Address block
+  // Replace only the typed area; keep the logo, outlined title and frame intact.
+  doc.setFillColor(255, 255, 255);
+  doc.rect(mm(60), mm(595), mm(1055), mm(535), "F");
   const cx = PAGE_W / 2;
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.2);
-  doc.line(cx - 8, mm(810), cx + 8, mm(810));
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text(GIFT_CARD_ADDRESS.name.toUpperCase(), cx, mm(880), { align: "center", charSpace: 1.2 });
   doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  doc.text("VALUE", cx, mm(640), { align: "center", charSpace: 0.7 });
+  doc.setFontSize(32);
+  doc.text(`${card.value.toLocaleString("sv-SE").replace(/\s/g, " ")} SEK`, cx, mm(730), { align: "center" });
+
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.15);
+  doc.line(cx - 10, mm(795), cx + 10, mm(795));
+  doc.setFontSize(13);
+  doc.text(GIFT_CARD_ADDRESS.name, cx, mm(865), { align: "center" });
   doc.setFontSize(10.5);
-  doc.text(`${GIFT_CARD_ADDRESS.street}  ·  ${GIFT_CARD_ADDRESS.city}`, cx, mm(935), { align: "center" });
-  doc.line(cx - 8, mm(985), cx + 8, mm(985));
+  doc.text(`${GIFT_CARD_ADDRESS.street} · ${GIFT_CARD_ADDRESS.city}`, cx, mm(910), { align: "center" });
+  doc.setFontSize(11);
+  doc.text(`Nr. ${card.number} · ${formatCardDate(card.issue_date)}`, cx, mm(1025), { align: "center" });
+  doc.setFontSize(10);
+  doc.text("Valid 1 year, non-refundable", cx, mm(1075), { align: "center" });
 
   return doc.output("blob");
 }

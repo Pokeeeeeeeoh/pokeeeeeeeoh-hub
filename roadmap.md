@@ -1,2 +1,3 @@
 - [x] Fix missing request-received confirmation email
 - [x] Auto-archive booked requests after appointment date passes
+- [x] Refine gift card typography while preserving artwork and verify clickable PDF previews.

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Download, Send, Pencil } from "lucide-react";
+import { Plus, Download, Send, Pencil, ArrowUpRight, Loader2 } from "lucide-react";
 import { generateGiftCardPdf, formatCardDate } from "@/lib/giftCardPdf";
 
 interface GiftCard {
@@ -42,6 +42,28 @@ const AdminGiftCards = () => {
   const [emailCard, setEmailCard] = useState<GiftCard | null>(null);
   const [emailTo, setEmailTo] = useState("");
   const [emailName, setEmailName] = useState("");
+  const [previewCard, setPreviewCard] = useState<GiftCard | null>(null);
+  const [preview, setPreview] = useState<{ blob: Blob; image: string } | null>(null);
+  const [previewError, setPreviewError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setPreview(null);
+    setPreviewError(false);
+    if (previewCard) {
+      (async () => {
+        try {
+          const blob = await generateGiftCardPdf(previewCard);
+          const { renderGiftCardPreview } = await import("@/lib/giftCardPreview");
+          const image = await renderGiftCardPreview(blob);
+          if (active) setPreview({ blob, image });
+        } catch {
+          if (active) setPreviewError(true);
+        }
+      })();
+    }
+    return () => { active = false; };
+  }, [previewCard]);
 
   const load = async () => {
     const { data, error } = await supabase.from("gift_cards").select("*").order("number", { ascending: false });
@@ -155,7 +177,7 @@ const AdminGiftCards = () => {
   const statusBadge = (c: GiftCard) =>
     c.status === "used" ? <Badge variant="secondary">Used</Badge>
     : isExpired(c) ? <Badge variant="outline">Expired</Badge>
-    : <Badge className="bg-green-600 hover:bg-green-600">Active</Badge>;
+    : <Badge variant="outline">Active</Badge>;
 
   return (
     <div className="space-y-6">
@@ -173,31 +195,59 @@ const AdminGiftCards = () => {
         ))}
       </div>
 
-      <div className="divide-y border rounded-md">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {shown.map((c) => (
-          <div key={c.id} className="p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <span className="font-mono text-sm w-10 shrink-0">#{c.number}</span>
-              <div className="min-w-0">
-                <div className="font-medium">{c.value.toLocaleString("sv-SE")} SEK {statusBadge(c)}</div>
-                <div className="text-xs text-muted-foreground truncate">
-                  {formatCardDate(c.issue_date)}{c.expires_at && ` → ${formatCardDate(c.expires_at)}`}
-                  {c.recipient_name && ` · ${c.recipient_name}`}{c.emailed_at && " · emailed"}
-                  {c.notes && ` · ${c.notes}`}
-                </div>
+          <article key={c.id} className="min-w-0 overflow-hidden rounded-lg border bg-background transition-shadow hover:shadow-md">
+            <button type="button" aria-label={`Preview gift card #${c.number}`} onClick={() => setPreviewCard(c)} className="w-full text-left p-5 space-y-5 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-mono text-xs tracking-widest text-muted-foreground">GIFT CARD / {String(c.number).padStart(3, "0")}</span>
+                {statusBadge(c)}
               </div>
-            </div>
-            <div className="flex gap-2 shrink-0">
-              <Button size="sm" variant="outline" onClick={() => openEdit(c)}><Pencil className="h-4 w-4" /></Button>
+              <div>
+                <div className="text-3xl font-medium tracking-tight">{c.value.toLocaleString("sv-SE")} <span className="text-sm text-muted-foreground">SEK</span></div>
+                <p className="mt-1 text-sm text-muted-foreground truncate">{c.recipient_name || "No recipient added"}</p>
+              </div>
+              <div className="flex items-end justify-between gap-2">
+                <div className="text-xs leading-relaxed text-muted-foreground">
+                  <p>Issued {formatCardDate(c.issue_date)}</p>
+                  <p>{c.expires_at ? `Expires ${formatCardDate(c.expires_at)}` : "No expiry set"}</p>
+                </div>
+                <span className="flex items-center gap-1 text-xs">View PDF <ArrowUpRight className="h-3.5 w-3.5" /></span>
+              </div>
+            </button>
+            {c.notes && <p className="px-5 pb-3 text-xs text-muted-foreground break-words">{c.notes}</p>}
+            <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
+              <span className="text-xs text-muted-foreground">{c.emailed_at ? "Emailed" : "Not emailed"}</span>
+              <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => openEdit(c)} aria-label={`Edit gift card #${c.number}`}><Pencil className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => downloadCard(c)} aria-label="Download PDF"><Download className="h-4 w-4" /></Button>
               <Button size="sm" variant="outline" onClick={() => { setEmailCard(c); setEmailTo(c.recipient_email ?? ""); setEmailName(c.recipient_name ?? ""); }}>
                 <Send className="h-4 w-4 mr-1" />Email
               </Button>
+              </div>
             </div>
-          </div>
+          </article>
         ))}
         {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No gift cards here.</p>}
       </div>
+
+      <Dialog open={!!previewCard} onOpenChange={(o) => !o && setPreviewCard(null)}>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-xl max-h-[90dvh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Gift card #{previewCard?.number}</DialogTitle>
+            <DialogDescription>Preview of your PDF, ready to download or email.</DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border bg-muted/30 p-2 sm:p-4">
+            {preview ? <img src={preview.image} alt={`PDF preview of gift card #${previewCard?.number}`} className="w-full h-auto" />
+              : previewError ? <p role="alert" className="p-8 text-center text-sm">Couldn't load the PDF. Close this preview and try again.</p>
+              : <div role="status" className="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Preparing PDF…</div>}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" disabled={!preview} onClick={() => preview && previewCard && download(preview.blob, previewCard.number)}><Download className="h-4 w-4 mr-2" />Download PDF</Button>
+            <Button disabled={!preview} onClick={() => { if (!previewCard) return; setEmailCard(previewCard); setEmailTo(previewCard.recipient_email ?? ""); setEmailName(previewCard.recipient_name ?? ""); setPreviewCard(null); }}><Send className="h-4 w-4 mr-2" />Email gift card</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
         <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
