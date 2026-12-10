@@ -15,6 +15,7 @@ import AdminClients from "./pages/admin/AdminClients";
 import AdminCalendar from "./pages/admin/AdminCalendar";
 import AdminSettings from "./pages/admin/AdminSettings";
 import AdminEmails from "./pages/admin/AdminEmails";
+import AdminGiftCards from "./pages/admin/AdminGiftCards";
 import NotFound from "./pages/NotFound";
 import Unsubscribe from "./pages/Unsubscribe";
 import Privacy from "./pages/Privacy";
@@ -50,6 +51,7 @@ const App = () => (
             <Route path="/admin/calendar" element={<AdminCalendar />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
             <Route path="/admin/emails" element={<AdminEmails />} />
+            <Route path="/admin/gift-cards" element={<AdminGiftCards />} />
           </Route>
           
           {/* Catch-all */}

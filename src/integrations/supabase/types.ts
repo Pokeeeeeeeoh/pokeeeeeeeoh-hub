@@ -496,6 +496,55 @@ export type Database = {
         }
         Relationships: []
       }
+      gift_cards: {
+        Row: {
+          created_at: string
+          emailed_at: string | null
+          expires_at: string | null
+          id: string
+          issue_date: string
+          notes: string | null
+          number: number
+          pdf_path: string | null
+          recipient_email: string | null
+          recipient_name: string | null
+          status: string
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          emailed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          issue_date?: string
+          notes?: string | null
+          number: number
+          pdf_path?: string | null
+          recipient_email?: string | null
+          recipient_name?: string | null
+          status?: string
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          created_at?: string
+          emailed_at?: string | null
+          expires_at?: string | null
+          id?: string
+          issue_date?: string
+          notes?: string | null
+          number?: number
+          pdf_path?: string | null
+          recipient_email?: string | null
+          recipient_name?: string | null
+          status?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
       google_calendar_deletion_queue: {
         Row: {
           attempts: number

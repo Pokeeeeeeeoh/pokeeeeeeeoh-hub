@@ -11,7 +11,8 @@ import {
   Menu,
   X,
   ExternalLink,
-  Mail
+  Mail,
+  Gift
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -77,6 +78,7 @@ const AdminLayout = () => {
     { href: "/admin/clients", label: "Clients", icon: Users },
     { href: "/admin/calendar", label: "Calendar", icon: Calendar },
     { href: "/admin/emails", label: "Emails", icon: Mail },
+    { href: "/admin/gift-cards", label: "Gift cards", icon: Gift },
     { href: "/admin/settings", label: "Settings", icon: Settings },
   ];
 

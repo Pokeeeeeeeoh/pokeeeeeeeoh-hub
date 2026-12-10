@@ -1,0 +1,257 @@
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import { Plus, Download, Send, Pencil } from "lucide-react";
+import { generateGiftCardPdf, formatCardDate } from "@/lib/giftCardPdf";
+
+interface GiftCard {
+  id: string;
+  number: number;
+  issue_date: string;
+  expires_at: string | null;
+  value: number;
+  recipient_name: string | null;
+  recipient_email: string | null;
+  status: string;
+  notes: string | null;
+  pdf_path: string | null;
+  emailed_at: string | null;
+}
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const plusYear = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCFullYear(d.getUTCFullYear() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+type Form = { id?: string; number: number; issue_date: string; expires_at: string; value: string; recipient_name: string; recipient_email: string; status: string; notes: string };
+
+const AdminGiftCards = () => {
+  const [cards, setCards] = useState<GiftCard[]>([]);
+  const [filter, setFilter] = useState<"all" | "active" | "used" | "expired">("all");
+  const [form, setForm] = useState<Form | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [emailCard, setEmailCard] = useState<GiftCard | null>(null);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailName, setEmailName] = useState("");
+
+  const load = async () => {
+    const { data, error } = await supabase.from("gift_cards").select("*").order("number", { ascending: false });
+    if (error) toast.error("Couldn't load gift cards");
+    else setCards(data as GiftCard[]);
+  };
+  useEffect(() => { load(); }, []);
+
+  const today = todayIso();
+  const isExpired = (c: GiftCard) => c.status === "active" && !!c.expires_at && c.expires_at < today;
+  const shown = useMemo(() => cards.filter((c) =>
+    filter === "all" ? true : filter === "expired" ? isExpired(c) : filter === "active" ? c.status === "active" && !isExpired(c) : c.status === filter
+  ), [cards, filter, today]);
+  const outstanding = cards.filter((c) => c.status === "active" && !isExpired(c)).reduce((s, c) => s + c.value, 0);
+
+  const openNew = () => {
+    const next = (cards.reduce((m, c) => Math.max(m, c.number), 0) || 0) + 1;
+    const d = todayIso();
+    setForm({ number: next, issue_date: d, expires_at: plusYear(d), value: "1800", recipient_name: "", recipient_email: "", status: "active", notes: "" });
+  };
+  const openEdit = (c: GiftCard) => setForm({
+    id: c.id, number: c.number, issue_date: c.issue_date, expires_at: c.expires_at ?? "", value: String(c.value),
+    recipient_name: c.recipient_name ?? "", recipient_email: c.recipient_email ?? "", status: c.status, notes: c.notes ?? "",
+  });
+
+  const makePdf = async (card: Pick<GiftCard, "id" | "number" | "value" | "issue_date">) => {
+    const blob = await generateGiftCardPdf(card);
+    const path = `gift-card-${card.number}.pdf`;
+    const { error } = await supabase.storage.from("gift-cards").upload(path, blob, { upsert: true, contentType: "application/pdf" });
+    if (error) throw error;
+    await supabase.from("gift_cards").update({ pdf_path: path }).eq("id", card.id);
+    return { blob, path };
+  };
+
+  const download = (blob: Blob, number: number) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `gift-card-${number}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  const save = async () => {
+    if (!form) return;
+    const value = parseInt(form.value, 10);
+    if (!value || value <= 0) return toast.error("Enter a value");
+    setBusy(true);
+    const row = {
+      number: form.number, issue_date: form.issue_date, expires_at: form.expires_at || null, value,
+      recipient_name: form.recipient_name.trim() || null, recipient_email: form.recipient_email.trim() || null,
+      status: form.status, notes: form.notes.trim() || null,
+    };
+    try {
+      const res = form.id
+        ? await supabase.from("gift_cards").update(row).eq("id", form.id).select().single()
+        : await supabase.from("gift_cards").insert(row).select().single();
+      if (res.error) throw res.error;
+      const saved = res.data as GiftCard;
+      if (!form.id) {
+        const { blob } = await makePdf(saved);
+        download(blob, saved.number);
+        toast.success(`Gift card ${saved.number} created`);
+        if (saved.recipient_email) { setEmailCard(saved); setEmailTo(saved.recipient_email); setEmailName(saved.recipient_name ?? ""); }
+      } else {
+        if (saved.pdf_path) await makePdf(saved);
+        toast.success("Saved");
+      }
+      setForm(null);
+      load();
+    } catch (e: any) {
+      toast.error(e?.message?.includes("duplicate") ? "That number is already used" : "Couldn't save gift card");
+    } finally { setBusy(false); }
+  };
+
+  const downloadCard = async (c: GiftCard) => {
+    try { const { blob } = await makePdf(c); download(blob, c.number); } catch { toast.error("Couldn't create the PDF"); }
+  };
+
+  const sendEmail = async () => {
+    if (!emailCard) return;
+    const to = emailTo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return toast.error("Enter a valid email");
+    setBusy(true);
+    try {
+      const { path } = await makePdf(emailCard);
+      const { data: signed, error: sErr } = await supabase.storage.from("gift-cards").createSignedUrl(path, 60 * 60 * 24 * 400);
+      if (sErr || !signed) throw sErr;
+      const name = emailName.trim();
+      const expiry = emailCard.expires_at ? formatCardDate(emailCard.expires_at) : null;
+      const html = `<div style="font-family:Arial,sans-serif;color:#111;max-width:520px">
+<p>${name ? `Hi ${escape(name)},` : "Hi,"}</p>
+<p>Here is your pokeeeeeeeoh gift card.</p>
+<p style="font-size:18px"><strong>Value: ${emailCard.value} SEK</strong><br/>Gift card nr. ${emailCard.number}${expiry ? `<br/>Valid until ${expiry}` : ""}</p>
+<p><a href="${signed.signedUrl}" style="display:inline-block;background:#111;color:#fff;padding:12px 20px;text-decoration:none">Download your gift card (PDF)</a></p>
+<p>Book your appointment at Crooked Moon, Kyrkogatan 3c, Malmö.<br/>The gift card is valid for one year and non-refundable.</p>
+</div>`;
+      const { error } = await supabase.functions.invoke("send-template-email", {
+        body: { templateKey: "gift_card", to, subjectOverride: `Your pokeeeeeeeoh gift card (${emailCard.value} SEK)`, htmlOverride: html },
+      });
+      if (error) throw error;
+      await supabase.from("gift_cards").update({
+        emailed_at: new Date().toISOString(), recipient_email: to, recipient_name: name || emailCard.recipient_name,
+      }).eq("id", emailCard.id);
+      toast.success(`Gift card sent to ${to}`);
+      setEmailCard(null);
+      load();
+    } catch { toast.error("Couldn't send the gift card"); }
+    finally { setBusy(false); }
+  };
+
+  const statusBadge = (c: GiftCard) =>
+    c.status === "used" ? <Badge variant="secondary">Used</Badge>
+    : isExpired(c) ? <Badge variant="outline">Expired</Badge>
+    : <Badge className="bg-green-600 hover:bg-green-600">Active</Badge>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Gift cards</h1>
+          <p className="text-sm text-muted-foreground">Active, unused value: {outstanding.toLocaleString("sv-SE")} SEK</p>
+        </div>
+        <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" />New gift card</Button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {(["all", "active", "used", "expired"] as const).map((f) => (
+          <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)} className="capitalize">{f}</Button>
+        ))}
+      </div>
+
+      <div className="divide-y border rounded-md">
+        {shown.map((c) => (
+          <div key={c.id} className="p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+            <div className="flex items-center gap-3 flex-1 min-w-0">
+              <span className="font-mono text-sm w-10 shrink-0">#{c.number}</span>
+              <div className="min-w-0">
+                <div className="font-medium">{c.value.toLocaleString("sv-SE")} SEK {statusBadge(c)}</div>
+                <div className="text-xs text-muted-foreground truncate">
+                  {formatCardDate(c.issue_date)}{c.expires_at && ` → ${formatCardDate(c.expires_at)}`}
+                  {c.recipient_name && ` · ${c.recipient_name}`}{c.emailed_at && " · emailed"}
+                  {c.notes && ` · ${c.notes}`}
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 shrink-0">
+              <Button size="sm" variant="outline" onClick={() => openEdit(c)}><Pencil className="h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" onClick={() => downloadCard(c)} aria-label="Download PDF"><Download className="h-4 w-4" /></Button>
+              <Button size="sm" variant="outline" onClick={() => { setEmailCard(c); setEmailTo(c.recipient_email ?? ""); setEmailName(c.recipient_name ?? ""); }}>
+                <Send className="h-4 w-4 mr-1" />Email
+              </Button>
+            </div>
+          </div>
+        ))}
+        {shown.length === 0 && <p className="p-4 text-sm text-muted-foreground">No gift cards here.</p>}
+      </div>
+
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>{form?.id ? `Edit gift card #${form.number}` : `New gift card #${form?.number}`}</DialogTitle>
+            {!form?.id && <DialogDescription>The PDF downloads when you create it.</DialogDescription>}
+          </DialogHeader>
+          {form && (
+            <div className="grid gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Value (SEK)</Label><Input inputMode="numeric" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value.replace(/\D/g, "") })} /></div>
+                <div><Label>Status</Label>
+                  <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="used">Used</SelectItem></SelectContent>
+                  </Select>
+                </div>
+                <div><Label>Issue date</Label><Input type="date" value={form.issue_date} onChange={(e) => setForm({ ...form, issue_date: e.target.value, expires_at: form.id ? form.expires_at : (e.target.value ? plusYear(e.target.value) : "") })} /></div>
+                <div><Label>Expires</Label><Input type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} /></div>
+              </div>
+              <div><Label>Recipient name</Label><Input value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} /></div>
+              <div><Label>Recipient email</Label><Input type="email" value={form.recipient_email} onChange={(e) => setForm({ ...form, recipient_email: e.target.value })} /></div>
+              <div><Label>Notes</Label><Textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
+            <Button onClick={save} disabled={busy}>{form?.id ? "Save" : "Create gift card"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!emailCard} onOpenChange={(o) => !o && !busy && setEmailCard(null)}>
+        <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Email gift card #{emailCard?.number}</DialogTitle>
+            <DialogDescription>The recipient gets an email with a link to download the gift card PDF.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div><Label>Recipient name</Label><Input value={emailName} onChange={(e) => setEmailName(e.target.value)} /></div>
+            <div><Label>Recipient email</Label><Input type="email" value={emailTo} onChange={(e) => setEmailTo(e.target.value)} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailCard(null)} disabled={busy}>Cancel</Button>
+            <Button onClick={sendEmail} disabled={busy}><Send className="h-4 w-4 mr-1" />{busy ? "Sending…" : "Send"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
+function escape(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export default AdminGiftCards;
