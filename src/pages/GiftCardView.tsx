@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { generateGiftCardPdf, formatCardDate, GIFT_CARD_ADDRESS } from "@/lib/giftCardPdf";
+import { downloadFile } from "@/lib/downloadFile";
 
 type GiftCardData = {
   number: number;
@@ -22,7 +23,11 @@ const GiftCardView = () => {
   const { token = "" } = useParams<{ token: string }>();
   const [state, setState] = useState<State>("loading");
   const [card, setCard] = useState<GiftCardData | null>(null);
-  const [preview, setPreview] = useState<{ blob: Blob; image: string } | null>(null);
+  const [pdf, setPdf] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [previewFailed, setPreviewFailed] = useState(false);
 
   useEffect(() => {
@@ -40,6 +45,9 @@ const GiftCardView = () => {
     let active = true;
     setState("loading");
     setPreview(null);
+    setPdf(null);
+    setPdfFailed(false);
+    setDownloadFailed(false);
     setPreviewFailed(false);
 
     (async () => {
@@ -70,13 +78,22 @@ const GiftCardView = () => {
         setCard(found);
         setState("ready");
 
-        const blob = await generateGiftCardPdf(found);
-        const { renderGiftCardPreview } = await import("@/lib/giftCardPreview");
-        const image = await renderGiftCardPreview(blob);
-        if (active) setPreview({ blob, image });
+        try {
+          const blob = await generateGiftCardPdf(found);
+          if (!active) return;
+          setPdf(blob);
+          try {
+            const { renderGiftCardPreview } = await import("@/lib/giftCardPreview");
+            const image = await renderGiftCardPreview(blob);
+            if (active) setPreview(image);
+          } catch {
+            if (active) setPreviewFailed(true);
+          }
+        } catch {
+          if (active) setPdfFailed(true);
+        }
       } catch {
         if (active) {
-          setPreviewFailed(true);
           setState("error");
         }
       }
@@ -85,18 +102,12 @@ const GiftCardView = () => {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, retry]);
 
   const download = () => {
-    if (!preview || !card) return;
-    const url = URL.createObjectURL(preview.blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `gift-card-${card.number}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (!pdf || !card) return;
+    setDownloadFailed(false);
+    void downloadFile(pdf, `gift-card-${card.number}.pdf`).catch(() => setDownloadFailed(true));
   };
 
   const expired = !!card?.expires_at && card.expires_at < todayIso();
@@ -120,8 +131,11 @@ const GiftCardView = () => {
             <div className="space-y-4">
               <h1 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Gift card</h1>
               <p className="text-sm text-muted-foreground">
-                This gift card link isn't valid. Check the link in your email, or get in touch and we'll sort it out.
+                {state === "missing"
+                  ? "This gift card link isn't valid. Check the link in your email, or get in touch and we'll sort it out."
+                  : "We couldn't load your gift card right now. Please try again."}
               </p>
+              {state === "error" && <Button onClick={() => setRetry((n) => n + 1)}>Try again</Button>}
               <Button variant="outline" asChild>
                 <Link to="/">Go to pokeeeeeeeoh</Link>
               </Button>
@@ -145,22 +159,33 @@ const GiftCardView = () => {
                 {note && <p className="text-xs text-destructive">{note}</p>}
               </div>
 
+              <div className="space-y-3">
+                <Button className="w-full min-h-12 text-base" onClick={download} disabled={!pdf}>
+                  <Download className="h-5 w-5 mr-2" />
+                  {pdf ? "Download gift card PDF" : pdfFailed ? "PDF unavailable" : "Preparing PDF…"}
+                </Button>
+                <p className="text-center text-xs text-muted-foreground">
+                  Save your gift card to keep it handy. On iPhone or iPad, choose “Save to Files” if the share menu opens.
+                </p>
+                {(pdfFailed || downloadFailed) && (
+                  <div role="alert" className="space-y-2 text-center text-sm">
+                    <p>We couldn't {pdfFailed ? "prepare" : "save"} the PDF. Please try again.</p>
+                    <Button variant="outline" onClick={() => pdfFailed ? setRetry((n) => n + 1) : download()}>Try again</Button>
+                  </div>
+                )}
+              </div>
+
               <div className="rounded-lg border bg-muted/20 p-2 sm:p-3">
                 {preview ? (
-                  <img src={preview.image} alt={`Gift card number ${card.number}`} className="w-full h-auto" />
-                ) : previewFailed ? (
+                  <img src={preview} alt={`Gift card number ${card.number}`} className="w-full h-auto" />
+                ) : previewFailed || pdfFailed ? (
                   <p className="p-8 text-center text-sm text-muted-foreground">
-                    The preview couldn't load, but your gift card is still valid.
+                    The preview couldn't load.{pdf ? " You can still download your PDF above." : " Please try again above."}
                   </p>
                 ) : (
                   <p className="p-8 text-center text-sm text-muted-foreground">Preparing your gift card…</p>
                 )}
               </div>
-
-              <Button className="w-full" onClick={download} disabled={!preview}>
-                <Download className="h-4 w-4 mr-2" />
-                Download PDF
-              </Button>
 
               <div className="space-y-2 border-t pt-6 text-sm">
                 <p>
